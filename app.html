@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#1a0d3a">
+    <title>Álbum Brawl</title>
+    <link rel="icon" type="image/webp" href="img/ui/logotipo.webp">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/cartas.css">
+    <link rel="stylesheet" href="css/juegos.css">
+  </head>
+<body>
+  <header class="barra">
+    <div class="quien">
+      <div class="avatar" id="avatar">?</div>
+      <div class="quien-txt">
+        <strong id="nombre-jugador">...</strong>
+        <small>ID: <span id="codigo-jugador">------</span></small>
+      </div>
+    </div>
+    <button id="salir" class="chico secundario">Salir</button>
+    <div class="saldo">
+      <span class="chip" title="Créditos"><span data-ico="creditos"></span><b id="saldo-creditos">0</b></span>
+      <span class="chip" title="Monedas"><span data-ico="monedas"></span><b id="saldo-monedas">0</b></span>
+    </div>
+  </header>
+
+  <nav class="menu">
+    <button data-vista="inicio" class="activo">
+      <span class="mi"><img src="img/ui/icono_inicio.svg" alt="" width="20" height="20"></span>
+      <span class="mt">Inicio</span>
+      <i class="badge" id="badge-inicio" hidden>0</i>
+    </button>    <button data-vista="album">
+      <span class="mi"><img src="img/ui/icono_album.svg" alt="" width="20" height="20"></span>
+      <span class="mt">Álbum</span>
+      <i class="badge" id="badge-album" hidden>0</i>
+    </button>
+    
+    <button data-vista="tienda">
+      <span class="mi"><img src="img/ui/icono_tienda.svg" alt="" width="20" height="20"></span>
+      <span class="mt">Tienda</span>
+    </button>
+    
+    <button data-vista="amigos">
+      <span class="mi"><img src="img/ui/icono_enamorado.svg" alt="" width="20" height="20"></span>
+      <span class="mt">Enamorado</span>
+      <i class="badge" id="badge-amigos" hidden>0</i>
+    </button>
+    
+    <button data-vista="perfil">
+      <span class="mi"><img src="img/ui/icono_perfil.svg" alt="" width="20" height="20"></span>
+      <span class="mt">Perfil</span>
+      <i class="badge" id="badge-perfil" hidden>0</i>
+    </button>
+  </nav>
+
+  <main>
+    <!-- INICIO: tira de racha, minijuegos, sobre gratis y misiones de hoy (desplegable) -->
+    <section id="vista-inicio" class="vista">
+      <div id="inicio-racha"></div>
+
+      <!-- Evento del dia 30: contador y misiones (lo dibuja js/evento.js) -->
+      <div id="inicio-evento"></div>
+
+      <section class="panel" id="inicio-juegos">
+        <h2>Minijuegos</h2>
+        <div class="juegos" id="lista-juegos"></div>
+        <small class="nota" id="nota-juegos"></small>
+      </section>
+
+      <div class="panel centro" id="inicio-sobres">
+        <div id="sobres-con" hidden>
+          <h2 class="titulo">Sobres</h2>
+          <img id="img-sobre" class="sobre" src="img/ui/sobre.webp" alt="Sobre">
+          <p id="info-sobres"></p>
+          <div class="botones">
+            <button id="btn-gratis">Abrir gratis</button>
+            <button id="btn-guardado" class="exito">Abrir guardado</button>
+          </div>
+        </div>
+        <div id="sobres-sin" class="espera" hidden>
+          <h2 class="titulo">Sobre gratis</h2>
+          <p>Tu próximo sobre gratis llega en</p>
+          <div class="reloj" id="reloj-sobre">--:--:--</div>
+          <small class="nota">¿No quieres esperar? Compra sobres en la Tienda.</small>
+          <div class="botones"><button id="ir-tienda" class="secundario">Ir a la Tienda</button></div>
+        </div>
+      </div>
+
+      <div id="inicio-misiones"></div>
+    </section>
+
+    <!-- ALBUM: hojas + mis figuras -->
+    <section id="vista-album" class="vista" hidden>
+      <div class="subtabs" id="subtabs-album">
+        <button data-sub="hojas" class="activo">Hojas</button>
+        <button data-sub="figuras">Mis figuras <i class="badge" id="badge-sub-figuras" hidden>0</i></button>
+      </div>
+      <div id="album"></div>
+      <div id="figuras" hidden></div>
+    </section>
+
+    <section id="vista-tienda" class="vista" hidden>
+      <div id="tienda"></div>
+    </section>
+
+    <section id="vista-amigos" class="vista" hidden>
+      <div class="subtabs cuatro" id="subtabs">
+        <button data-sub="amigos" class="activo">Pareja <i class="badge" id="badge-sub-amigos" hidden>0</i></button>
+        <button data-sub="chat">Chat <i class="badge" id="badge-sub-chat" hidden>0</i></button>
+        <button data-sub="intercambio">Intercambio <i class="badge" id="badge-sub-inter" hidden>0</i></button>
+        <button data-sub="duelos">Duelos <i class="badge" id="badge-sub-duelos" hidden>0</i></button>
+      </div>
+      <div id="amigos-contenido"></div>
+    </section>
+
+    <!-- PERFIL: misiones, racha, logros y datos -->
+    <section id="vista-perfil" class="vista" hidden>
+      <div id="perfil"></div>
+    </section>
+  </main>
+
+  <div id="popup" class="modal" hidden>
+    <div class="modal-caja ancha">
+      <p id="popup-texto"></p>
+      <div id="cartas-sobre" class="fila"></div>
+      <div id="recursos-sobre" class="fila" hidden></div>
+      <div class="botones">
+        <button id="voltear-todas" class="secundario chico" hidden>Voltear todas</button>
+        <button id="cerrar-resultado">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ventana de los minijuegos (la dibuja js/juegos/juegos.js) -->
+  <div id="juego-modal" class="modal" hidden>
+    <div class="modal-caja ancha juego-caja" id="juego-caja"></div>
+  </div>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-caja">
+      <img id="modal-img" class="modal-img" alt="">
+      <h3 id="modal-titulo"></h3>
+      <p id="modal-info"></p>
+      <div class="botones">
+        <button id="modal-pegar">Pegar en el álbum</button>
+        <button id="modal-ir">Ver en el álbum</button>
+        <button id="modal-cerrar" class="secundario">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

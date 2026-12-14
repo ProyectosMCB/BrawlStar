@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#1a0d3a">
+    <title>Álbum Brawl</title>
+    <link rel="icon" type="image/webp" href="img/ui/creditos.webp">
+    <link rel="shortcut icon" type="image/webp" href="img/ui/logotipo.webp">
+    <link rel="apple-touch-icon" href="img/ui/logotipo.webp">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/estilos.css">
+  </head>
+<body class="pagina-login">
+  <main class="caja">
+    <h1>Álbum Brawl</h1>
+    <div class="tabs">
+      <button type="button" id="tab-login" class="activo">Entrar</button>
+      <button type="button" id="tab-registro">Crear cuenta</button>
+    </div>
+    <form id="form">
+      <input id="nombre" type="text" placeholder="Tu nombre (máx. 20)" maxlength="20" hidden>
+      <input id="email" type="email" placeholder="Correo" required autocomplete="email">
+      <input id="clave" type="password" placeholder="Contraseña (mín. 6)" minlength="6" required autocomplete="current-password">
+      <button id="enviar" type="submit">Entrar</button>
+    </form>
+    <p id="mensaje" class="mensaje"></p>
+  </main>
+  <script type="module" src="js/auth.js"></script>
+</body>
+</html>
