@@ -8,8 +8,13 @@ import { el, ico, aviso, monto, cuentaAtras } from './ui.js'
 const JUEGOS = {
   conecta4: { emoji: '🔴', nombre: 'Conecta 4', desc: () => 'Junta 4 fichas en línea antes que tu pareja.' },
   memoria:  { emoji: '🧠', nombre: 'Memoria en pareja', desc: () => '8 parejas de cartas. Si aciertas sigues jugando; gana quien junte más.' },
-  dados:    { emoji: '🎲', nombre: 'Dados', desc: (cfg) => `Tira y acumula puntos. Si sale un 1 los pierdes. Gana quien llegue a ${cfg?.meta_dados ?? 50}.` }
+  dados:    { emoji: '🎲', nombre: 'Dados', desc: (cfg) => `Tira y acumula puntos. Si sale un 1 los pierdes. Gana quien llegue a ${cfg?.meta_dados ?? 50}.` },
+  naval:    { emoji: '🚢', nombre: 'Batalla naval', desc: () => 'Coloca tu flota en secreto y hunde los barcos de tu pareja antes que ella hunda los tuyos.' }
 }
+const N = 7                            // Batalla naval: tablero de 7x7
+const FLOTA = [4, 3, 3, 2]             // largos de los 4 barcos
+const LETRAS = 'ABCDEFG'
+const coord = (i) => `${LETRAS[i % N]}${Math.floor(i / N) + 1}`
 const CARAS = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅']
 
 const raiz = el('div', 'duelos')       // se mantiene vivo aunque la pantalla de Enamorado se redibuje
@@ -25,7 +30,10 @@ let claveEstado = ''
 let elegido = null                     // juego elegido para retar
 let apuesta = { monedas: 0, creditos: 0 }
 let vencidoPedido = ''
-let ultimoV = { id: 0, v: [] }         // para animar solo las cartas recien volteadas
+let memoVivo = null                    // tablero de Memoria que se actualiza en sitio (para que las cartas se volteen con animacion)
+let barraActual = null                 // barra de turno de la partida que se esta dibujando
+let col = null                         // Batalla naval: colocacion de la flota en curso
+let mira = -1                          // Batalla naval: casilla elegida para disparar
 let n = 0
 
 export function iniciarDuelos() {
@@ -53,7 +61,10 @@ export function pendientesDuelos() {
   const a = datos?.actual
   if (!a) return 0
   if (a.estado === 'pendiente') return a.soy_retador ? 0 : 1
-  if (a.estado === 'jugando') return a.turno_mio ? 1 : 0
+  if (a.estado === 'jugando') {
+    if (a.tipo === 'naval' && a.pub?.fase === 'colocar') return a.pub.listo[a.yo - 1] ? 0 : 1
+    return a.turno_mio ? 1 : 0
+  }
   return 1
 }
 
@@ -140,6 +151,21 @@ function cabJuego(a) {
 
 // ---------- dibujo ----------
 function pintar() {
+  // Memoria: las cartas se actualizan en sitio (si se redibujara todo, las cartas no se verian voltear).
+  // Esto va ANTES de vaciar la pantalla.
+  const a0 = datos?.actual
+  if (!fallo && a0 && a0.tipo === 'memoria' && memoVivo && memoVivo.id === a0.id && raiz.contains(memoVivo.caja)) {
+    if (a0.estado === 'jugando') { actualizarMemoria(a0); return }
+    if (a0.estado === 'terminado') {
+      if (!memoVivo.cerrando) {
+        actualizarMemoria(a0)
+        memoVivo.cerrando = true
+        setTimeout(() => { memoVivo = null; if (datos?.actual?.id === a0.id) pintar() }, 1600)   // se alcanza a ver la ultima carta
+      }
+      return
+    }
+  }
+
   raiz.replaceChildren()
   if (fallo) {
     const p = panel('Duelos')
@@ -301,8 +327,11 @@ function banner(a) {
 }
 
 function pintarPartida(a) {
+  memoVivo = null
   const fin = a.estado !== 'jugando'
   const p = el('section', 'panel duelo-partida')
+  p.dataset.id = a.id
+  p.dataset.tipo = a.tipo
   if (fin) p.appendChild(banner(a))
   if (a.estado === 'cancelado') {
     p.appendChild(boton('Volver', '', async () => { if (await llamar('visto_duelo', { p_id: a.id })) await cargar() }))
@@ -311,19 +340,25 @@ function pintarPartida(a) {
   }
 
   p.appendChild(cabJuego(a))
+  barraActual = null
   if (!fin) {
-    const t = el('div', 'duelo-turno' + (a.turno_mio ? ' mio' : ''))
-    t.appendChild(el('strong', '', a.turno_mio ? '¡Es tu turno!' : `Turno de ${nombreP}`))
+    const colocando = a.tipo === 'naval' && a.pub.fase === 'colocar'
+    const listo = colocando && a.pub.listo[a.yo - 1]
+    const miTurno = colocando ? !listo : a.turno_mio
+    const t = el('div', 'duelo-turno' + (miTurno ? ' mio' : ''))
+    const txt = el('strong', '', colocando ? (listo ? `Esperando a que ${nombreP} coloque su flota` : '¡Coloca tu flota!') : (a.turno_mio ? '¡Es tu turno!' : `Turno de ${nombreP}`))
     const r = el('span', 'duelo-reloj')
     r.dataset.hasta = a.turno_vence
     r.textContent = cuentaAtras(a.turno_vence)
-    t.appendChild(r)
+    t.append(txt, r)
     p.appendChild(t)
+    barraActual = { el: t, txt, reloj: r }
   }
 
   const puede = !fin && a.turno_mio
   const tablero = a.tipo === 'conecta4' ? tableroConecta4(a, puede)
     : a.tipo === 'memoria' ? tableroMemoria(a, puede)
+    : a.tipo === 'naval' ? tableroNaval(a, puede, fin)
     : tableroDados(a, puede)
   p.appendChild(tablero)
 
@@ -347,9 +382,10 @@ function pintarPartida(a) {
   raiz.appendChild(p)
 }
 
-async function jugada(a, valor) {
-  const r = await llamar('mover_duelo', { p_id: a.id, p_a: valor })
+async function jugada(a, valor, datos) {
+  const r = await llamar('mover_duelo', { p_id: a.id, p_a: valor ?? null, p_datos: datos ?? null })
   if (r) { await cargar(); if (r.estado === 'terminado') await cargarJugador() }
+  return r
 }
 
 // ----- CONECTA 4 -----
@@ -372,45 +408,92 @@ function tableroConecta4(a, puede) {
 }
 
 // ----- MEMORIA EN PAREJA -----
+// Mismo marcado y estilos que la Memoria de un jugador (mem-carta / mem-int / mem-cara) y las cartas se actualizan
+// en sitio: al tocar una carta se voltea al instante y cuando llega la respuesta del servidor aparece la imagen.
+function ponerFrente(frente, id) {
+  frente.replaceChildren()
+  const carta = estado.cartas.find((x) => x.id === id)
+  if (carta) {
+    const img = el('img'); img.src = rutaCarta(carta.archivo); img.alt = carta.nombre; img.draggable = false
+    frente.appendChild(img)
+  } else {
+    frente.classList.add('sin-imagen')
+    frente.textContent = `#${id}`
+  }
+}
+
 function tableroMemoria(a, puede) {
   const caja = el('div', 'mem-caja')
-  const pub = a.pub
-  const yo = pub.pts[a.yo - 1]
-  const otro = pub.pts[2 - a.yo]
   const marcador = el('div', 'mem-marcador')
-  marcador.append(el('span', 'yo', `Tú: ${yo}`), el('span', 'otro', `${nombreP}: ${otro}`))
+  const yo = el('span', 'yo'); const otro = el('span', 'otro')
+  marcador.append(yo, otro)
   caja.appendChild(marcador)
 
-  const abiertasAntes = ultimoV.id === a.id ? ultimoV.v : []
-  const mal = new Set(pub.mal ?? [])
-  const grid = el('div', 'mem')
+  const grid = el('div', 'mem-grid duelo-mem')
+  const celdas = []
   for (let i = 0; i < 16; i++) {
+    const celda = el('div', 'mem-carta')
+    celda.setAttribute('role', 'button')
+    const interior = el('div', 'mem-int')
+    const atras = el('div', 'mem-cara mem-atras')
+    const rev = el('img'); rev.src = 'img/ui/reverso.webp'; rev.alt = ''; rev.draggable = false
+    rev.onerror = () => { rev.remove(); atras.textContent = '❓' }
+    atras.appendChild(rev)
+    const frente = el('div', 'mem-cara mem-frente')
+    interior.append(atras, frente)
+    celda.appendChild(interior)
+    celda._frente = frente
+    celda.onclick = () => tocarCarta(i, celda)
+    grid.appendChild(celda)
+    celdas.push(celda)
+  }
+  caja.appendChild(grid)
+  const nota = el('small', 'nota')
+  caja.appendChild(nota)
+
+  memoVivo = { id: a.id, caja, celdas, yo, otro, nota, turno: barraActual, cerrando: false }
+  actualizarMemoria(a)
+  return caja
+}
+
+function actualizarMemoria(a) {
+  const m = memoVivo
+  const pub = a.pub
+  const fin = a.estado !== 'jugando'
+  const puede = !fin && a.turno_mio
+  if (m.turno) {
+    m.turno.el.className = 'duelo-turno' + (puede ? ' mio' : '')
+    m.turno.txt.textContent = puede ? '¡Es tu turno!' : `Turno de ${nombreP}`
+    m.turno.reloj.dataset.hasta = a.turno_vence ?? ''
+    m.turno.el.style.display = fin ? 'none' : ''
+  }
+  m.yo.textContent = `Tú: ${pub.pts[a.yo - 1]}`
+  m.otro.textContent = `${nombreP}: ${pub.pts[2 - a.yo]}`
+  const mal = new Set(pub.mal ?? [])
+  m.celdas.forEach((c, i) => {
     const id = pub.v[i]
     const dueno = pub.d[i]
-    const nueva = id && !abiertasAntes[i]
-    const c = el('div', 'mem-carta' + (id ? ' abierta' : '') + (nueva ? ' nueva' : '') + (dueno ? ` ganada ${dueno === a.yo ? 'mia' : 'suya'}` : '') + (mal.has(i) ? ' mal' : '') + (puede && !id && !dueno ? ' tocable' : ''))
-    const dentro = el('div', 'mem-in')
-    const dorso = el('div', 'mem-cara dorso')
-    const rev = el('img'); rev.src = 'img/ui/reverso.webp'; rev.alt = ''; rev.draggable = false
-    rev.onerror = () => { rev.remove(); dorso.textContent = '❓' }
-    dorso.appendChild(rev)
-    const frente = el('div', 'mem-cara frente')
-    const carta = id ? estado.cartas.find((x) => x.id === id) : null
-    if (carta) {
-      const img = el('img'); img.src = rutaCarta(carta.archivo); img.alt = carta.nombre; img.draggable = false
-      frente.appendChild(img)
-    } else if (id) {
-      frente.textContent = `#${id}`
-    }
-    dentro.append(dorso, frente)
-    c.appendChild(dentro)
-    if (puede && !id && !dueno) c.onclick = () => jugada(a, i)
-    grid.appendChild(c)
-  }
-  ultimoV = { id: a.id, v: pub.v.slice() }
-  caja.appendChild(grid)
-  if (puede) caja.appendChild(el('small', 'nota', pub.p1 >= 0 ? 'Ahora busca su pareja.' : 'Voltea una carta.'))
-  return caja
+    c.classList.toggle('volteada', !!id)
+    c.classList.toggle('acertada', !!dueno)
+    c.classList.toggle('mia', !!dueno && dueno === a.yo)
+    c.classList.toggle('suya', !!dueno && dueno !== a.yo)
+    c.classList.toggle('mal', mal.has(i))
+    c.classList.toggle('tocable', puede && !id && !dueno)
+    c.classList.remove('pendiente')
+    if (id && c.dataset.carta !== String(id)) { ponerFrente(c._frente, id); c.dataset.carta = String(id) }
+  })
+  m.nota.textContent = fin ? '' : puede ? (pub.p1 >= 0 ? 'Ahora busca su pareja.' : 'Voltea una carta.') : `${nombreP} está jugando...`
+}
+
+async function tocarCarta(i, celda) {
+  const a = datos?.actual
+  if (!a || a.tipo !== 'memoria' || a.estado !== 'jugando' || !a.turno_mio || ocupado) return
+  if (celda.classList.contains('volteada') || celda.classList.contains('acertada')) return
+  celda.classList.add('volteada', 'pendiente')                  // se voltea al instante; la imagen llega con la respuesta
+  const r = await llamar('mover_duelo', { p_id: a.id, p_a: i, p_datos: null })
+  if (!r) { celda.classList.remove('volteada', 'pendiente'); return }
+  await cargar()
+  if (r.estado === 'terminado') cargarJugador()
 }
 
 // ----- DADOS -----
@@ -454,5 +537,181 @@ function tableroDados(a, puede) {
   guardar.disabled = !puede || pub.pot <= 0
   bs.append(tirar, guardar)
   caja.appendChild(bs)
+  return caja
+}
+
+// ----- BATALLA NAVAL -----
+function celdasDe(n) {
+  const out = []
+  for (let k = 0; k < n.n; k++) out.push(n.h ? n.r * N + n.c + k : (n.r + k) * N + n.c)
+  return out
+}
+
+function cabe(naves, r, c, h, n) {
+  if (r < 0 || c < 0 || r >= N || c >= N || (h && c + n > N) || (!h && r + n > N)) return false
+  const nueva = celdasDe({ r, c, h, n })
+  const ocupadas = new Set(naves.filter(Boolean).flatMap(celdasDe))
+  return nueva.every((x) => !ocupadas.has(x))
+}
+
+function flotaAleatoria() {
+  for (let intento = 0; intento < 50; intento++) {
+    const naves = []
+    let ok = true
+    for (const n of FLOTA) {
+      let puesta = false
+      for (let t = 0; t < 200 && !puesta; t++) {
+        const h = Math.random() < 0.5
+        const r = Math.floor(Math.random() * N)
+        const c = Math.floor(Math.random() * N)
+        if (cabe(naves, r, c, h, n)) { naves.push({ r, c, h, n }); puesta = true }
+      }
+      if (!puesta) { ok = false; break }
+    }
+    if (ok) return naves
+  }
+  return FLOTA.map((n, k) => ({ r: k * 2, c: 0, h: true, n }))
+}
+
+// Dibuja un tablero de 7x7. barcos: casillas con barco propio; revelar: flota rival (solo al final); tiros: 0 nada, 1 agua, 2 tocado, 3 hundido
+function mapaNaval({ barcos, revelar, tiros, ult, alTocar, elegida }) {
+  const g = el('div', 'naval')
+  for (let i = 0; i < N * N; i++) {
+    const t = tiros ? tiros[i] : 0
+    let clase = 'naval-celda'
+    let txt = ''
+    if (barcos && barcos[i] > 0) clase += ' barco'
+    else if (revelar && revelar[i] > 0 && t < 2) clase += ' barco-rev'
+    if (t === 1) { clase += ' fallo'; txt = '•' }
+    else if (t === 2) { clase += ' tocado'; txt = '💥' }
+    else if (t === 3) { clase += ' hundido'; txt = '🔥' }
+    if (i === ult) clase += ' ult'
+    if (i === elegida) clase += ' mira'
+    const puedeTocar = alTocar && t === 0
+    if (puedeTocar) clase += ' tocable'
+    const c = el('div', clase, txt)
+    if (puedeTocar) c.onclick = () => alTocar(i, c)
+    g.appendChild(c)
+  }
+  return g
+}
+
+function tableroNaval(a, puede, fin) {
+  return a.estado === 'jugando' && a.pub.fase === 'colocar' ? navalColocar(a) : navalBatalla(a, puede, fin)
+}
+
+function navalColocar(a) {
+  const caja = el('div', 'naval-caja')
+  if (a.pub.listo[a.yo - 1]) {
+    caja.appendChild(el('small', 'nota', `Tu flota está lista. Esperando a que ${nombreP} coloque la suya...`))
+    caja.appendChild(el('p', 'naval-tit', 'Tu flota'))
+    caja.appendChild(mapaNaval({ barcos: a.mio }))
+    return caja
+  }
+  if (!col || col.id !== a.id) col = { id: a.id, naves: [null, null, null, null], sel: 0, h: true }
+  const zona = el('div', 'naval-zona')
+  caja.appendChild(zona)
+
+  const dibujar = () => {
+    zona.replaceChildren()
+    const todas = col.naves.every(Boolean)
+    zona.appendChild(el('small', 'nota', todas
+      ? 'Flota completa. Toca un barco para moverlo o pulsa ¡Listo!.'
+      : 'Elige un barco, gira si quieres, y toca el tablero donde va su proa. Toca un barco colocado para quitarlo.'))
+
+    const bandeja = el('div', 'naval-bandeja')
+    FLOTA.forEach((n, k) => {
+      const b = el('button', 'chico secundario' + (col.sel === k ? ' sel' : '') + (col.naves[k] ? ' puesto' : ''), `${col.naves[k] ? '✓ ' : ''}Barco de ${n}`)
+      b.onclick = () => { if (col.naves[k]) col.naves[k] = null; col.sel = k; dibujar() }
+      bandeja.appendChild(b)
+    })
+    zona.appendChild(bandeja)
+
+    const giro = el('button', 'chico secundario', col.h ? '↔ Horizontal' : '↕ Vertical')
+    giro.onclick = () => { col.h = !col.h; dibujar() }
+
+    const grid = Array(N * N).fill(0)
+    col.naves.forEach((n, k) => { if (n) celdasDe(n).forEach((x) => { grid[x] = k + 1 }) })
+    const mapa = mapaNaval({ barcos: grid, alTocar: null })
+    mapa.querySelectorAll('.naval-celda').forEach((c, i) => {
+      c.classList.add('tocable')
+      c.onclick = () => {
+        if (grid[i]) { col.sel = grid[i] - 1; col.naves[grid[i] - 1] = null; dibujar(); return }
+        if (col.sel < 0 || col.sel > 3 || col.naves[col.sel]) col.sel = col.naves.findIndex((x) => !x)
+        if (col.sel < 0) return
+        const n = FLOTA[col.sel]
+        const r = Math.floor(i / N), cc = i % N
+        if (!cabe(col.naves, r, cc, col.h, n)) { aviso('Ese barco no cabe ahí', 'error'); return }
+        col.naves[col.sel] = { r, c: cc, h: col.h, n }
+        col.sel = col.naves.findIndex((x) => !x)
+        dibujar()
+      }
+    })
+    zona.append(giro, mapa)
+
+    const bs = el('div', 'botones')
+    const azar = el('button', 'chico secundario', 'Aleatorio 🎲')
+    azar.onclick = () => { col.naves = flotaAleatoria(); col.sel = -1; dibujar() }
+    const limpiar = el('button', 'chico secundario', 'Limpiar')
+    limpiar.onclick = () => { col.naves = [null, null, null, null]; col.sel = 0; dibujar() }
+    const listo = el('button', 'chico exito', '¡Listo!')
+    listo.disabled = !todas
+    listo.onclick = async () => {
+      if (!col.naves.every(Boolean)) return
+      const flota = col.naves.map(({ r, c, h, n }) => ({ r, c, h, n }))
+      const r = await jugada(a, null, flota)
+      if (r) col = null
+    }
+    bs.append(azar, limpiar, listo)
+    zona.appendChild(bs)
+  }
+  dibujar()
+  return caja
+}
+
+function navalBatalla(a, puede, fin) {
+  const pub = a.pub
+  const caja = el('div', 'naval-caja')
+  const misTiros = a.yo === 1 ? pub.tiros_a : pub.tiros_b        // mis disparos al mar de mi pareja
+  const susTiros = a.yo === 1 ? pub.tiros_b : pub.tiros_a        // sus disparos a mi flota
+  caja.appendChild(el('small', 'naval-resumen', `Tus barcos: ${pub.flota[a.yo - 1]}/4 · Barcos de ${nombreP}: ${pub.flota[2 - a.yo]}/4`))
+
+  if (pub.ult >= 0) {
+    const res = ['', '¡Agua!', '¡Tocado! 💥', '¡Hundido! 🔥'][pub.ult_res]
+    const txt = pub.ult_quien === a.yo ? `Disparaste a ${coord(pub.ult)}: ${res}` : `${nombreP} disparó a ${coord(pub.ult)}: ${res}`
+    caja.appendChild(el('p', 'naval-ultimo', txt))
+  }
+
+  caja.appendChild(el('p', 'naval-tit', `Mar de ${nombreP}`))
+  let boton_ = null
+  const elegir = (i, celda) => {
+    caja.querySelectorAll('.naval-celda.mira').forEach((x) => x.classList.remove('mira'))
+    celda.classList.add('mira')
+    mira = i
+    boton_.disabled = false
+    boton_.textContent = `¡Fuego en ${coord(i)}! 💥`
+  }
+  const mapaEnemigo = mapaNaval({
+    revelar: fin ? a.rival_flota : null, tiros: misTiros,
+    ult: pub.ult_quien === a.yo ? pub.ult : -1, alTocar: puede ? elegir : null, elegida: puede ? mira : -1
+  })
+  caja.appendChild(mapaEnemigo)
+
+  if (!fin) {
+    boton_ = el('button', 'exito grande', puede ? 'Toca una casilla del mar' : `Turno de ${nombreP}`)
+    boton_.disabled = true
+    if (puede && mira >= 0 && misTiros[mira] === 0) { boton_.disabled = false; boton_.textContent = `¡Fuego en ${coord(mira)}! 💥` } else mira = -1
+    boton_.onclick = async () => {
+      if (mira < 0) return
+      const m = mira
+      mira = -1
+      boton_.disabled = true
+      await jugada(a, m)
+    }
+    caja.appendChild(boton_)
+  }
+
+  caja.appendChild(el('p', 'naval-tit', 'Tu flota'))
+  caja.appendChild(mapaNaval({ barcos: a.mio, tiros: susTiros, ult: pub.ult_quien && pub.ult_quien !== a.yo ? pub.ult : -1 }))
   return caja
 }
