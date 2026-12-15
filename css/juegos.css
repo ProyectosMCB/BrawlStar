@@ -164,27 +164,45 @@ button.juego:disabled { box-shadow: 0 4px 0 #1a0d3f; }
 .c4-celda.linea { outline: 3px solid #fff; animation: late 1s infinite; }
 @keyframes c4caer { from { transform: translateY(-260%); } 60% { transform: translateY(8%); } to { transform: none; } }
 
-/* --- Memoria en pareja --- */
+/* --- Memoria en pareja: usa los mismos estilos .mem-carta / .mem-int / .mem-cara de la Memoria de un jugador --- */
 .mem-caja { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.mem-marcador { display: flex; gap: 10px; width: 100%; max-width: 360px; }
+.mem-marcador { display: flex; gap: 10px; width: 100%; max-width: 340px; }
 .mem-marcador span { flex: 1; text-align: center; padding: 6px; border-radius: 12px; font: normal 400 1rem var(--titulo); background: var(--panel-osc); }
 .mem-marcador .yo { border: 2px solid var(--rosa); }
 .mem-marcador .otro { border: 2px solid var(--acento); }
-.mem { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; max-width: 360px; }
-.mem-carta { aspect-ratio: 63 / 88; perspective: 700px; }
-.mem-in { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .45s; }
-.mem-carta.abierta .mem-in { transform: rotateY(180deg); }
-.mem-carta.nueva .mem-in { animation: voltear .45s; }
-@keyframes voltear { from { transform: rotateY(0); } to { transform: rotateY(180deg); } }
-.mem-cara { position: absolute; inset: 0; border-radius: 8px; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; display: grid; place-items: center; background: var(--panel-2); border: 2px solid var(--borde); font-family: var(--titulo); }
-.mem-cara img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mem-cara.frente { transform: rotateY(180deg); }
-.mem-carta.tocable { cursor: pointer; }
-.mem-carta.tocable:hover .dorso { border-color: var(--acento); }
-.mem-carta.ganada .mem-cara { opacity: .75; }
-.mem-carta.ganada.mia .frente { border-color: var(--rosa); box-shadow: 0 0 0 2px var(--rosa); }
-.mem-carta.ganada.suya .frente { border-color: var(--acento); box-shadow: 0 0 0 2px var(--acento); }
-.mem-carta.mal .frente { border-color: var(--error); box-shadow: 0 0 0 2px var(--error); }
+.mem-grid.duelo-mem { width: 100%; max-width: 340px; margin: 0 auto; gap: 7px; }
+.duelo-mem .mem-carta { cursor: default; }
+.duelo-mem .mem-carta.tocable { cursor: pointer; }
+.duelo-mem .mem-carta.tocable:hover .mem-atras { box-shadow: 0 0 0 3px var(--acento), 0 3px 6px #0007; }
+.duelo-mem .mem-carta.acertada.mia .mem-cara { box-shadow: 0 0 0 3px var(--rosa), 0 0 12px #ff3d8199; }
+.duelo-mem .mem-carta.acertada.suya .mem-cara { box-shadow: 0 0 0 3px var(--acento), 0 0 12px #ffc92899; }
+.duelo-mem .mem-carta.mal .mem-cara { box-shadow: 0 0 0 3px var(--error), 0 0 12px #ff7b7b99; }
+.duelo-mem .mem-frente { display: grid; place-items: center; font-family: var(--titulo); }
+.duelo-mem .mem-carta.pendiente .mem-frente { background: linear-gradient(135deg, var(--panel-2), var(--panel-osc)); }
+.duelo-mem .mem-carta.pendiente .mem-frente::after { content: '✨'; font-size: 1.6rem; }
+.mem-caja .nota { min-height: 1.2em; }
+
+/* --- Batalla naval --- */
+.naval-caja { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+.naval-zona { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.naval-tit { margin: 6px 0 0; font: normal 400 1.05rem var(--titulo); color: var(--acento); }
+.naval-resumen { color: var(--suave); font-weight: 800; text-align: center; }
+.naval-ultimo { margin: 0; text-align: center; font-weight: 800; }
+.naval { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; width: 100%; max-width: 320px; padding: 6px; border-radius: 14px; background: #0f4c81; border: 3px solid #0a3157; box-shadow: 0 4px 0 #061d36; touch-action: manipulation; }
+.naval-celda { aspect-ratio: 1; border-radius: 6px; display: grid; place-items: center; font-size: 1.1rem; line-height: 1; user-select: none; background: linear-gradient(#2d8bd1, #1f6fb0); color: #cfe8ff; }
+.naval-celda.barco { background: linear-gradient(#9aa7b8, #5d6b7d); }
+.naval-celda.barco-rev { background: linear-gradient(#9aa7b8aa, #5d6b7daa); outline: 2px dashed #ffffff66; outline-offset: -2px; }
+.naval-celda.fallo { background: #185b94; font-size: 1.4rem; }
+.naval-celda.tocado { background: linear-gradient(#ff9a5a, #d6451d); }
+.naval-celda.hundido { background: linear-gradient(#7a1f1f, #3d0d0d); }
+.naval-celda.tocable { cursor: pointer; }
+.naval-celda.tocable:hover { outline: 2px solid #ffffffaa; outline-offset: -2px; }
+.naval-celda.ult { outline: 3px solid #fff; outline-offset: -3px; }
+.naval-celda.mira { outline: 3px solid var(--acento); outline-offset: -3px; animation: late 1s infinite; }
+.naval-bandeja { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.naval-bandeja button.sel { border-color: var(--acento); box-shadow: 0 0 0 2px var(--acento); }
+.naval-bandeja button.puesto { opacity: .8; }
+.naval-caja .grande { max-width: 320px; }
 
 /* --- Dados --- */
 .dados-caja { display: flex; flex-direction: column; align-items: center; gap: 8px; }
@@ -202,4 +220,4 @@ button.juego:disabled { box-shadow: 0 4px 0 #1a0d3f; }
 .dados-pot { margin: 0; text-align: center; color: var(--suave); font-weight: 800; }
 .dados-caja .botones { width: 100%; max-width: 360px; }
 .duelos .nota.error { color: var(--error); }
-@media (prefers-reduced-motion: reduce) { .c4-celda.ult, .mem-carta.nueva .mem-in, .dados-dado { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .c4-celda.ult, .dados-dado { animation: none; } }
