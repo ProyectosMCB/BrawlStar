@@ -3,7 +3,8 @@ import { supabase } from './supabase.js'
 import { estado, rutaCarta, cargarJugador, cargarInventario } from './estado.js'
 import { mostrarResultado } from './popup.js'
 import { abrirYMostrar } from './sobres.js'
-import { el, conIcono, monto, aviso } from './ui.js'
+import { el, ico, conIcono, monto, aviso } from './ui.js'
+import { ofertas, hayOferta, precioConOferta, textoDescuento, tiempoRestante } from './ofertas.js'
 
 const $ = (id) => document.getElementById(id)
 const SECCIONES = { baja: 'Básica', media: 'Media', alta: 'Premium' }
@@ -16,6 +17,35 @@ let ultimoIntento = 0
 export function iniciarTienda() {
   cargarOfertas()
   setInterval(tick, 1000)
+  // llegaron (o cambiaron) las ofertas de la hora: si la tienda ya es de otra hora se recarga, si no se redibuja
+  document.addEventListener('ofertas-cambio', () => {
+    if (!datos) return
+    if (new Date(datos.hora).getTime() !== new Date(ofertas.hora).getTime()) cargarOfertas()
+    else renderTienda()
+  })
+}
+
+// ---------- ayudas para las ofertas ----------
+// Banner rosado "¡OFERTA!" con cuenta atras (el reloj lo mueve ofertas.js)
+function bannerOferta() {
+  const d = el('div', 'banner-oferta')
+  const r = el('span', 'oferta-reloj', tiempoRestante())
+  d.append(`🔥 ¡OFERTA! ${textoDescuento()} por`, r)
+  return d
+}
+
+// Precio dentro de un boton: si hay rebaja, el precio normal sale tachado
+function precioEnBoton(b, normal, final, tipo) {
+  if (final < normal) b.replaceChildren(el('s', 'precio-tachado', String(normal)), `${final} `, ico(tipo))
+  else conIcono(b, `${final}`, tipo)
+}
+
+// Igual pero como etiqueta suelta (para los paquetes)
+function precioNodo(normal, final, tipo) {
+  if (final >= normal) return monto(normal, tipo)
+  const s = el('span', 'monto')
+  s.append(el('s', 'precio-tachado', String(normal)), `${final} `, ico(tipo))
+  return s
 }
 
 async function cargarOfertas() {
@@ -68,6 +98,9 @@ export function renderTienda() {
   for (const [clave, texto] of PESTANAS) {
     const b = el('button', clave === seccion ? 'activo' : '', texto)
     b.onclick = () => { seccion = clave; renderTienda() }
+    // globito "%" en las pestañas que tienen oferta ahora
+    const conOferta = clave === 'cartas' ? datos.oferta : hayOferta(clave)
+    if (['cartas', 'sobres', 'paquetes'].includes(clave) && conOferta) b.appendChild(el('i', 'badge oferta', '%'))
     tabs.appendChild(b)
   }
   cont.appendChild(tabs)
@@ -88,6 +121,7 @@ function cartasDeLaHora(cont) {
   const reloj = el('span', 'contador'); reloj.id = 'tienda-contador'
   cab.append(reloj)
   s1.appendChild(cab)
+  if (datos.oferta) s1.appendChild(bannerOferta())
 
   const fila = el('div', 'ofertas')
   for (const o of datos.ofertas) {
@@ -104,7 +138,7 @@ function cartasDeLaHora(cont) {
       caja.appendChild(slot)
       caja.appendChild(el('div', 'nombre-carta', o.carta.nombre))
       const b = el('button', 'chico')
-      if (o.comprada) b.textContent = 'Comprada'; else conIcono(b, `${o.precio}`, 'creditos')
+      if (o.comprada) b.textContent = 'Comprada'; else precioEnBoton(b, o.precio_normal ?? o.precio, o.precio, 'creditos')
       b.disabled = o.comprada || j.creditos < o.precio
       b.onclick = async () => {
         b.disabled = true
@@ -134,6 +168,7 @@ function sobres(cont) {
 
   const p = el('section', 'panel')
   p.appendChild(el('h2', '', 'Sobres'))
+  if (hayOferta('sobres')) p.appendChild(bannerOferta())
   const lista = el('div', 'tiendas-sobres')
   for (const o of opciones) {
     const caja = el('div', 'sobre-oferta')
@@ -145,10 +180,12 @@ function sobres(cont) {
     caja.appendChild(pila)
     caja.appendChild(el('strong', '', o.n === 1 ? '1 sobre' : `${o.n} sobres`))
     const desc = Math.round((1 - o.monedas / (unidad * o.n)) * 100)
-    caja.appendChild(el('small', desc > 0 ? 'ahorro' : 'sin-ahorro', desc > 0 ? `-${desc}%` : 'Cada sobre: 2 cartas + recursos'))
+    const final = precioConOferta('sobres', o.monedas)
+    if (final < o.monedas) caja.appendChild(el('small', 'etiqueta-oferta', `🔥 ${textoDescuento()}`))
+    else caja.appendChild(el('small', desc > 0 ? 'ahorro' : 'sin-ahorro', desc > 0 ? `-${desc}%` : 'Cada sobre: 2 cartas + recursos'))
     const b = el('button', '')
-    conIcono(b, `${o.monedas}`, 'monedas')
-    b.disabled = j.monedas < o.monedas
+    precioEnBoton(b, o.monedas, final, 'monedas')
+    b.disabled = j.monedas < final
     b.onclick = async () => {
       b.disabled = true
       if (o.n === 1) await abrirYMostrar('abrir_sobre', { p_pago: 'monedas' })
@@ -171,17 +208,19 @@ function paquetes(cont) {
 
   const p = el('section', 'panel')
   p.appendChild(el('h2', '', 'Paquetes de monedas'))
+  if (hayOferta('paquetes')) p.appendChild(bannerOferta())
   for (const k of lista) {
+    const final = precioConOferta('paquetes', k.creditos)
     const fila = el('div', 'paquete')
     const info = el('div', 'paquete-info')
     const linea = el('div', 'paquete-linea')
-    linea.append(monto(k.creditos, 'creditos'), el('span', 'flecha', '→'), monto(k.monedas, 'monedas'))
+    linea.append(precioNodo(k.creditos, final, 'creditos'), el('span', 'flecha', '→'), monto(k.monedas, 'monedas'))
     if (k.sobres > 0) linea.append(el('span', 'extra-sobres', `+ 📦 ×${k.sobres}`))
     info.appendChild(linea)
     const bono = Math.round((k.monedas / (k.creditos * base) - 1) * 100)
     if (bono > 0) info.appendChild(el('small', 'ahorro', `+${bono}% de bono`))
     const b = el('button', 'chico', 'Comprar')
-    b.disabled = j.creditos < k.creditos
+    b.disabled = j.creditos < final
     b.onclick = async () => {
       b.disabled = true
       const r = await abrirYMostrar('comprar_paquete', { p_id: k.id }, false, { texto: '¡Paquete comprado! Tus sobres' })
