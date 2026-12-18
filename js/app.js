@@ -5,6 +5,8 @@ import { iniciarPopup } from './popup.js'
 import { renderAlbum } from './album.js'
 import { iniciarFiguras, renderFiguras } from './figuras.js'
 import { iniciarTienda, renderTienda } from './tienda.js'
+import { iniciarOfertas } from './ofertas.js'
+import { iniciarRuleta } from './ruleta.js'
 import { iniciarAmigos } from './amigos.js'
 import { iconosFijos } from './ui.js'
 import { iniciarProgreso } from './progreso.js'
@@ -36,7 +38,9 @@ if (!session) {
   iniciarPopup()
   iniciarSobres()
   iniciarFiguras()
+  iniciarOfertas()
   iniciarTienda()
+  iniciarRuleta()
   iniciarAmigos()
   iniciarProgreso()
   iniciarEvento()
